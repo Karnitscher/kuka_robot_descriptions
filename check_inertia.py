@@ -102,6 +102,9 @@ def check_macro(path):
         except (TypeError, ValueError):
             yield name, f"not a literal number, cannot check {raw}"
             continue
+        if not all(np.isfinite(v) for v in (ixx, ixy, ixz, iyy, iyz, izz)):
+            yield name, f"not all inertia values are finite, {raw}"
+            continue
         if mass <= 0:
             yield name, f"mass {mass:g} is not positive"
         tensor = np.array([[ixx, ixy, ixz], [ixy, iyy, iyz], [ixz, iyz, izz]])
