@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-#!/usr/bin/env python3
+# !/usr/bin/env python3
 """Check that every published inertia tensor is physically realisable.
 
 For each robot the README "What is verified?" table marks as having verified
@@ -43,83 +43,93 @@ import numpy as np
 REL_ZERO = 1e-9
 # Relative slack on the triangle inequality, for values rounded on export.
 TRIANGLE_SLACK = 1e-6
-INERTIA_KEYS = ('ixx', 'ixy', 'ixz', 'iyy', 'iyz', 'izz')
+INERTIA_KEYS = ("ixx", "ixy", "ixz", "iyy", "iyz", "izz")
 
 
 def verified_robots(readme):
     """Robot names whose 'Inertial values' cell in the README table is ticked."""
-    lines = readme.read_text(encoding='utf-8').splitlines()
+    lines = readme.read_text(encoding="utf-8").splitlines()
     try:
-        start = next(i for i, line in enumerate(lines)
-                     if line.strip().lower().startswith('## what is verified'))
+        start = next(
+            i
+            for i, line in enumerate(lines)
+            if line.strip().lower().startswith("## what is verified")
+        )
     except StopIteration:
         sys.exit(f'{readme}: no "What is verified?" section found')
     header, col, robots = None, None, []
-    for line in lines[start + 1:]:
-        if line.startswith('## '):
+    for line in lines[start + 1 :]:
+        if line.startswith("## "):
             break
-        if not line.strip().startswith('|'):
+        if not line.strip().startswith("|"):
             continue
-        cells = [c.strip() for c in line.strip().strip('|').split('|')]
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if header is None:
             header = [c.lower() for c in cells]
-            if 'inertial values' not in header:
+            if "inertial values" not in header:
                 sys.exit(f'{readme}: no "Inertial values" column')
-            col = header.index('inertial values')
+            col = header.index("inertial values")
             continue
-        if set(''.join(cells)) <= set('-: '):
+        if set("".join(cells)) <= set("-: "):
             continue  # the |---|:---:| separator row
         if col < len(cells) and cells[col]:
             robots.append(cells[0])
     if not robots:
-        sys.exit(f'{readme}: the verified table lists no robot with inertial values')
+        sys.exit(f"{readme}: the verified table lists no robot with inertial values")
     return robots
 
 
 def find_macro(root, robot):
-    hits = sorted(root.glob(f'*/urdf/{robot}_macro.xacro'))
+    hits = sorted(root.glob(f"*/urdf/{robot}_macro.xacro"))
     return hits[0] if len(hits) == 1 else None
 
 
 def check_macro(path):
     """Yield (link, problem) for every failing <inertial> in one macro."""
     tree = ET.parse(path)
-    for link in tree.iter('link'):
-        name = link.get('name', '?').replace('${prefix}', '')
-        inertial = link.find('inertial')
+    for link in tree.iter("link"):
+        name = link.get("name", "?").replace("${prefix}", "")
+        inertial = link.find("inertial")
         if inertial is None:
             continue
-        mass_el, inertia_el = inertial.find('mass'), inertial.find('inertia')
+        mass_el, inertia_el = inertial.find("mass"), inertial.find("inertia")
         if mass_el is None or inertia_el is None:
-            yield name, 'inertial without <mass> or <inertia>'
+            yield name, "inertial without <mass> or <inertia>"
             continue
-        raw = [mass_el.get('value')] + [inertia_el.get(k) for k in INERTIA_KEYS]
+        raw = [mass_el.get("value")] + [inertia_el.get(k) for k in INERTIA_KEYS]
         try:
             mass, ixx, ixy, ixz, iyy, iyz, izz = (float(v) for v in raw)
         except (TypeError, ValueError):
-            yield name, f'not a literal number, cannot check {raw}'
+            yield name, f"not a literal number, cannot check {raw}"
             continue
         if mass <= 0:
-            yield name, f'mass {mass:g} is not positive'
+            yield name, f"mass {mass:g} is not positive"
         tensor = np.array([[ixx, ixy, ixz], [ixy, iyy, iyz], [ixz, iyz, izz]])
         a, b, c = np.linalg.eigvalsh(tensor)  # ascending
-        moments = f'principal moments [{a:.6g}, {b:.6g}, {c:.6g}]'
+        moments = f"principal moments [{a:.6g}, {b:.6g}, {c:.6g}]"
         if c <= 0 or a <= REL_ZERO * c:
-            yield name, f'not positive definite, {moments}'
+            yield name, f"not positive definite, {moments}"
         elif a + b < c * (1 - TRIANGLE_SLACK):
-            yield name, f'triangle inequality broken, {moments}, a + b = {a + b:.6g} < c'
+            yield name, f"triangle inequality broken, {moments}, a + b = {a + b:.6g} < c"
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--root', type=pathlib.Path, default=pathlib.Path('.'),
-                        help='repository root (default: current directory)')
-    parser.add_argument('--robot', action='append',
-                        help='check only this robot (repeatable); must be in the verified table')
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "--root",
+        type=pathlib.Path,
+        default=pathlib.Path("."),
+        help="repository root (default: current directory)",
+    )
+    parser.add_argument(
+        "--robot",
+        action="append",
+        help="check only this robot (repeatable); must be in the verified table",
+    )
     args = parser.parse_args()
     root = args.root.resolve()
 
-    robots = verified_robots(root / 'README.md')
+    robots = verified_robots(root / "README.md")
     if args.robot:
         unknown = sorted(set(args.robot) - set(robots))
         if unknown:
@@ -130,20 +140,20 @@ def main():
     for robot in robots:
         macro = find_macro(root, robot)
         if macro is None:
-            print(f'FAIL {robot}: no single */urdf/{robot}_macro.xacro found')
+            print(f"FAIL {robot}: no single */urdf/{robot}_macro.xacro found")
             failures += 1
             continue
         problems = list(check_macro(macro))
         rel = macro.relative_to(root).as_posix()
         if not problems:
-            print(f'ok   {robot} ({rel})')
+            print(f"ok   {robot} ({rel})")
         for link, problem in problems:
-            print(f'FAIL {robot} {link} ({rel}): {problem}')
+            print(f"FAIL {robot} {link} ({rel}): {problem}")
             failures += 1
 
-    print(f'{len(robots)} robots checked, {failures} problem(s)')
+    print(f"{len(robots)} robots checked, {failures} problem(s)")
     return 1 if failures else 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())
